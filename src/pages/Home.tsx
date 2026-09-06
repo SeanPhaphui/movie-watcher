@@ -47,7 +47,7 @@ export function Home() {
 
       {items.length > 0 && (
         <>
-          <MovieGrid movies={items} />
+          <MovieGrid movies={items} flagReReleases={tab === 'theaters'} />
           <div ref={sentinel} />
           {loadingMore && <div className="spinner" />}
           {!hasMore && <p className="list-end">That&rsquo;s everything.</p>}
