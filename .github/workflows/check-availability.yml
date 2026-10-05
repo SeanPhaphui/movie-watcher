@@ -50,3 +50,14 @@ jobs:
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+  # GitHub disables scheduled workflows after 60 days without a push. This
+  # re-enables the workflow via the API (no dummy commits) so the cron keeps
+  # running even when the repo is quiet. Separate job so a failed check
+  # doesn't skip it.
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - uses: gautamkrishnar/keepalive-workflow@v2
