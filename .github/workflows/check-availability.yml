@@ -60,4 +60,6 @@ jobs:
     permissions:
       actions: write
     steps:
-      - uses: gautamkrishnar/keepalive-workflow@v2
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/check-availability.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
