@@ -5,8 +5,10 @@ import {
   computeState,
   composeMessage,
   deriveStatus,
+  flagsFor,
   hasPendingWatcher,
   isOnMyServices,
+  knownAtTrack,
   pickSubscription,
   sameStatus,
   shouldCheck,
@@ -403,4 +405,40 @@ test('earliest of multiple digital dates wins when validating a purchase listing
     TODAY,
   )
   assert.equal(s.digitalReleased, true)
+})
+
+test('a deleted (404) movie is not re-fetched every run, only when stale', () => {
+  const pending = [watcher({ digital: true })]
+  assert.equal(shouldCheck(pending, days(1), NOW, 14, true), false)
+  assert.equal(shouldCheck(pending, days(20), NOW, 14, true), true)
+})
+
+// ── tracking a film that is already available must not push about it ──
+
+const ON = { digital: true, rentBuy: true, free: true }
+const OFF = { digital: false, rentBuy: false, free: false }
+
+test('entry that predates the last check suppresses nothing', () => {
+  assert.deepEqual(knownAtTrack(days(5), days(1), ON, ON), {})
+})
+
+test('entry added since the last check is compared to that check', () => {
+  // Film was already streaming when tracked → nothing to tell them.
+  assert.deepEqual(knownAtTrack(days(1), days(2), ON, ON), ON)
+  // Film was in theaters when tracked and has since landed → alert as normal.
+  assert.deepEqual(knownAtTrack(days(1), days(2), OFF, ON), OFF)
+})
+
+test('never-checked movie uses the current flags as the tracked-time state', () => {
+  assert.deepEqual(knownAtTrack(days(0), undefined, undefined, ON), ON)
+})
+
+test('missing addedAt never suppresses', () => {
+  assert.deepEqual(knownAtTrack(undefined, days(2), ON, ON), {})
+})
+
+test('flagsFor resolves "free" against the user\'s own services', () => {
+  const s = computeState(movie({ us: { flatrate: [provider(8, 'Netflix')] } }), TODAY)
+  assert.deepEqual(flagsFor(s, [8]), { digital: true, rentBuy: false, free: true })
+  assert.deepEqual(flagsFor(s, [1899]), { digital: true, rentBuy: false, free: false })
 })

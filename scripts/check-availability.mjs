@@ -11,7 +11,8 @@ import {
   computeState,
   composeMessage,
   deriveStatus,
-  isOnMyServices,
+  flagsFor,
+  knownAtTrack,
   sameStatus,
   shouldCheck,
   NOTIFY_TYPES,
@@ -24,6 +25,9 @@ import { loadServiceAccount, loadTmdbToken } from './lib/credentials.mjs'
 const STALE_DAYS = 14
 const FETCH_CONCURRENCY = 8 // in-flight cap; the throttle below bounds the rate
 const GET_ALL_CHUNK = 300
+// Far beyond any real watchlist. Rules can't count documents, so this is what
+// stops one scripted account from making every run fetch thousands of films.
+const MAX_PER_USER = 500
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -93,12 +97,20 @@ async function main() {
   // Every tracked movie across every user, grouped so each is fetched once.
   const watchSnap = await db.collectionGroup('watchlist').get()
   const byMovie = new Map()
+  const perUser = new Map()
   for (const doc of watchSnap.docs) {
     const data = doc.data()
     const id = data.movieId ?? Number(doc.id)
     if (!Number.isFinite(id)) continue
+    const uid = doc.ref.parent.parent.id
+    const count = (perUser.get(uid) ?? 0) + 1
+    perUser.set(uid, count)
+    if (count > MAX_PER_USER) {
+      if (count === MAX_PER_USER + 1) console.warn(`uid=${uid} is over ${MAX_PER_USER} entries; ignoring the rest`)
+      continue
+    }
     if (!byMovie.has(id)) byMovie.set(id, [])
-    byMovie.get(id).push({ uid: doc.ref.parent.parent.id, ref: doc.ref, ...data })
+    byMovie.get(id).push({ uid, ref: doc.ref, ...data })
   }
 
   const allIds = [...byMovie.keys()]
@@ -118,16 +130,23 @@ async function main() {
   // every movie forever and checking only the ones that can still change.
   const now = Date.now()
   const toCheck = allIds.filter((id) =>
-    shouldCheck(byMovie.get(id), snapshots.get(id)?.lastCheckedAt?.toMillis(), now, STALE_DAYS),
+    shouldCheck(
+      byMovie.get(id),
+      snapshots.get(id)?.lastCheckedAt?.toMillis(),
+      now,
+      STALE_DAYS,
+      snapshots.get(id)?.gone === true,
+    ),
   )
   console.log(`${toCheck.length} need checking, ${allIds.length - toCheck.length} settled/skipped`)
 
   const fetched = await mapPool(toCheck, FETCH_CONCURRENCY, async (id) => {
     try {
-      return { id, movie: await fetchMovie(id, tmdbToken) }
+      const movie = await fetchMovie(id, tmdbToken)
+      return { id, movie, gone: movie === null }
     } catch (err) {
       console.warn(`skip ${id} this run (${err.message}) — still pending, retried next run`)
-      return { id, movie: null }
+      return { id, movie: null, gone: false }
     }
   })
 
@@ -139,7 +158,7 @@ async function main() {
       const doc = await db.collection('users').doc(uid).get()
       const d = doc.exists ? doc.data() : {}
       prefsCache.set(uid, {
-        services: d.services ?? [],
+        services: Array.isArray(d.services) ? d.services : [],
         timezone: d.timezone ?? 'UTC',
         quietHours: d.quietHours,
       })
@@ -164,14 +183,28 @@ async function main() {
   let sent = 0
   let deferred = 0
 
-  for (const { id: movieId, movie } of fetched) {
+  let failed = 0
+
+  for (const { id: movieId, movie, gone } of fetched) {
+    if (gone) {
+      // Deleted from TMDB. Recorded so shouldCheck stops fetching it every run.
+      console.warn(`movie ${movieId} is gone from TMDB (404)`)
+      await db
+        .collection('movies')
+        .doc(String(movieId))
+        .set({ gone: true, lastCheckedAt: FieldValue.serverTimestamp() }, { merge: true })
+        .catch((err) => console.error(`  couldn't record ${movieId} as gone: ${err.message}`))
+      continue
+    }
     if (!movie) continue
     checked++
 
     const state = computeState(movie)
     const posterPath = movie.poster_path ?? null
+    const prev = snapshots.get(movieId)
+    const prevCheckedMs = prev?.lastCheckedAt?.toMillis()
 
-    for (const watcher of byMovie.get(movieId)) {
+    async function processWatcher(watcher) {
       // Already seen it — never alert, but keep the badge fresh below.
       const done = Boolean(watcher.watchedAt)
 
@@ -179,11 +212,7 @@ async function main() {
       // landing on Max means nothing to someone who doesn't have Max.
       const { services, timezone, quietHours } = await prefsFor(watcher.uid)
       const quiet = isQuietNow(quietHours, timezone, runAt)
-      const flags = {
-        digital: state.digitalReleased,
-        rentBuy: state.rentBuy,
-        free: isOnMyServices(state, services),
-      }
+      const flags = flagsFor(state, services)
       const status = deriveStatus(state, services)
 
       // `notified` is the send-guard: an event fires at most once per user per
@@ -194,18 +223,28 @@ async function main() {
             (t) => flags[t] && watcher.notify?.[t] && !watcher.notified?.[t],
           )
 
+      // Anything already true when they tracked it, they saw on screen as they
+      // tapped Track. Mark it told without a push.
+      const known = knownAtTrack(
+        watcher.addedAt?.toMillis?.(),
+        prevCheckedMs,
+        prev?.state ? flagsFor(prev.state, services) : undefined,
+        flags,
+      )
+      const news = firing.filter((t) => !known[t])
+
       // Inside quiet hours we hold everything back — crucially without marking
       // anything notified, so a later run delivers it rather than the alert
       // being silently swallowed.
-      if (firing.length && quiet) deferred += firing.length
+      if (news.length && quiet) deferred += news.length
 
-      if (firing.length && !quiet) {
+      if (news.length && !quiet) {
         // A film reaching streaming makes several flags true in the same run —
         // it is simultaneously "out digitally", "rentable" and "free on a
         // service". Sending one push per flag means three near-identical
         // notifications for a single real-world event, so send only the most
         // specific one and mark the rest as told.
-        const type = ['free', 'rentBuy', 'digital'].find((t) => firing.includes(t))
+        const type = ['free', 'rentBuy', 'digital'].find((t) => news.includes(t))
         const msg = composeMessage(type, movie.title, state, services)
 
         const tokens = await tokensFor(watcher.uid)
@@ -244,13 +283,19 @@ async function main() {
             createdAt: FieldValue.serverTimestamp(),
             readAt: null,
           })
+      }
 
-        // Every firing type is marked, not just the one we sent — the user has
-        // been told the film is available, so the others would be redundant
-        // later. Marked even with zero tokens, so nobody is ambushed by a stale
-        // alert the day they finally enable notifications.
+      // Every firing type is marked, not just the one we sent — the user has
+      // been told the film is available, so the others would be redundant
+      // later. Marked even with zero tokens, so nobody is ambushed by a stale
+      // alert the day they finally enable notifications. Types they knew about
+      // at track time are marked even in quiet hours, since nothing is owed.
+      const toMark = quiet ? firing.filter((t) => known[t]) : firing
+      if (toMark.length) {
+        if (toMark.length > news.length || quiet)
+          console.log(`  uid=${watcher.uid} "${movie.title}" already available when tracked; no push`)
         const marks = {}
-        for (const t of firing) marks[`notified.${t}`] = FieldValue.serverTimestamp()
+        for (const t of toMark) marks[`notified.${t}`] = FieldValue.serverTimestamp()
         await watcher.ref.update(marks)
       }
 
@@ -266,21 +311,42 @@ async function main() {
       }
     }
 
-    await db.collection('movies').doc(String(movieId)).set(
-      {
-        title: movie.title,
-        posterPath,
-        state,
-        lastCheckedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    )
+
+    for (const watcher of byMovie.get(movieId)) {
+      // One bad record or a transient FCM/Firestore error must cost only this
+      // watcher's alert, which is retried next run — not everyone after them.
+      try {
+        await processWatcher(watcher)
+      } catch (err) {
+        failed++
+        console.error(`  failed uid=${watcher.uid} movie=${movieId}: ${err.message}`)
+      }
+    }
+
+    await db
+      .collection('movies')
+      .doc(String(movieId))
+      .set(
+        {
+          title: movie.title,
+          posterPath,
+          state,
+          gone: FieldValue.delete(),
+          lastCheckedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      )
+      .catch((err) => console.error(`  couldn't save snapshot for ${movieId}: ${err.message}`))
   }
 
   console.log(
     `Done. Checked ${checked} movies, sent ${sent} notifications` +
-      (deferred ? `, deferred ${deferred} for quiet hours.` : "."),
+      (deferred ? `, deferred ${deferred} for quiet hours` : '') +
+      (failed ? `, ${failed} watcher(s) failed and will retry next run.` : '.'),
   )
+  // Surface partial failures as an annotation on the run. Not a failed run: a
+  // single persistently broken record would otherwise email a failure 4x a day.
+  if (failed) console.log(`::warning::${failed} watcher(s) failed this run — see log`)
 }
 
 await main()

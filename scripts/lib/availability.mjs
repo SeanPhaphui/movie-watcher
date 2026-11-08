@@ -19,10 +19,36 @@ export const hasPendingWatcher = (watchers) =>
  * watchlists grow. Erring toward `true` costs an API call; erring toward
  * `false` silently drops a notification — so unknowns always return true.
  */
-export function shouldCheck(watchers, lastCheckedMs, nowMs, staleDays = 14) {
-  if (hasPendingWatcher(watchers)) return true
+export function shouldCheck(watchers, lastCheckedMs, nowMs, staleDays = 14, gone = false) {
+  // A film TMDB has deleted 404s every time; with a pending watcher it would
+  // otherwise be re-fetched every run forever. Treat it as settled, but still
+  // recheck when stale in case the 404 was transient.
+  if (!gone && hasPendingWatcher(watchers)) return true
   if (!lastCheckedMs) return true
   return (nowMs - lastCheckedMs) / 86_400_000 >= staleDays
+}
+
+/** Which alert types are true for this user, given a computed state. */
+export const flagsFor = (state, services = []) => ({
+  digital: state.digitalReleased,
+  rentBuy: state.rentBuy,
+  free: isOnMyServices(state, services),
+})
+
+/**
+ * Alert types that were already true when the user tracked the film — they
+ * saw it was streaming when they tapped Track, so a push saying so is noise.
+ *
+ * An entry added before the movie's last check has been through a run
+ * already, so nothing is suppressed. An entry added since is compared against
+ * that last check's flags; if the movie has never been checked there is no
+ * earlier state, so the current flags stand in (a film rarely changes in the
+ * hours between tracking it and the next run).
+ */
+export function knownAtTrack(addedAtMs, lastCheckedMs, prevFlags, nowFlags) {
+  if (addedAtMs == null) return {}
+  if (lastCheckedMs != null && addedAtMs <= lastCheckedMs) return {}
+  return (lastCheckedMs == null ? nowFlags : prevFlags) ?? {}
 }
 
 const toInfo = (p) => ({ id: p.provider_id, name: p.provider_name, logoPath: p.logo_path ?? null })
