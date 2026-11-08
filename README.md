@@ -74,6 +74,8 @@ One-time Firebase Console steps (project `marquee-movie-watcher`):
 
 ## Tests
 
+CI (`.github/workflows/ci.yml`) runs the unit tests and a production build on every push.
+
 ```sh
 npm test          # unit tests for availability classification + checker skip logic
 npm run test:rules  # live security-rules test against the real project
@@ -184,8 +186,23 @@ ranks direct services above live-TV bundles above resold add-ons, using `display
 only to break ties within a tier. If a notification ever names a weird reseller, that ranking
 is the place to look.
 
-> GitHub disables scheduled workflows after ~60 days without repo activity; an occasional
-> commit or manual run keeps it alive.
+> GitHub disables scheduled workflows after ~60 days without a push. The workflow's
+> `keepalive` job re-enables itself via the API every run to prevent that. GitHub doesn't
+> document that this resets the timer, so if a "will be disabled soon" email ever arrives,
+> a push or one click on **Manage workflow** still fixes it.
+
+### Already available when tracked
+
+Tracking a film that is already streaming must not push "it's streaming now" at someone
+who just saw that on screen. `knownAtTrack` compares an entry added since the movie's last
+check against that check's flags, and anything already true is marked notified with no push.
+
+### Abuse limits
+
+Every watchlist entry costs the checker a TMDB fetch, so the rules only accept a create
+whose `movieId` matches its doc id, with `notified` all null and no `status`, and the
+checker ignores anything past 500 entries per user. A one-off failure for one watcher is
+caught and retried next run instead of aborting the run for everyone after them.
 
 ## Monetization
 

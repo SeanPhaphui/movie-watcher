@@ -1,0 +1,21 @@
+name: CI
+
+# Unit tests, type-check and a production build on every push and PR, so a
+# broken checker or app is caught here instead of by the next scheduled run.
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

@@ -103,6 +103,7 @@ qualitative — "high-quality, original" content that "attracts an audience".
 ## Operational risk, not a cost
 
 GitHub **disables scheduled workflows on public repos after 60 days with no repository
-activity**. Your notifications would stop silently. Either commit periodically or trigger the
-workflow manually from the Actions tab to keep it alive.
+activity**. Your notifications would stop silently. The checker's `keepalive` job re-enables
+the workflow through the API on every run; if a "will be disabled soon" email still arrives,
+push a commit or click **Manage workflow** in it.
 [Source](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
