@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { imageUrl } from '../lib/tmdb'
 import { useApp } from '../context/AppContext'
@@ -50,8 +51,59 @@ const SORTS: Array<{ id: Sort; label: string }> = [
 /** "Ready" means you can actually press play on something you subscribe to. */
 const isReady = (e: WatchlistEntry) => e.status?.kind === 'streaming'
 
-function WatchRow({ entry }: { entry: WatchlistEntry }) {
-  const { untrack, setWatched } = useApp()
+const UNDO_MS = 5000
+
+/**
+ * Remove is held back a few seconds so a mistap can be undone. Deleting at
+ * once would also lose which alerts were already sent, and a re-track can't
+ * restore that — rules require a new entry to start with nothing sent.
+ */
+function useUndoableRemove() {
+  const { untrack } = useApp()
+  const [removed, setRemoved] = useState<WatchlistEntry | null>(null)
+  const pending = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const untrackRef = useRef(untrack)
+  useEffect(() => {
+    untrackRef.current = untrack
+  })
+
+  const commit = useCallback(() => {
+    const p = pending.current
+    if (!p) return
+    clearTimeout(p.timer)
+    pending.current = null
+    untrackRef.current(p.id).catch((err) => console.error('remove failed', err))
+  }, [])
+
+  const remove = useCallback(
+    (entry: WatchlistEntry) => {
+      commit() // one undo at a time: an earlier removal goes through now
+      pending.current = {
+        id: entry.movieId,
+        timer: setTimeout(() => {
+          commit()
+          setRemoved(null)
+        }, UNDO_MS),
+      }
+      setRemoved(entry)
+    },
+    [commit],
+  )
+
+  const undo = useCallback(() => {
+    if (pending.current) clearTimeout(pending.current.timer)
+    pending.current = null
+    setRemoved(null)
+  }, [])
+
+  // Leaving the page carries out the removal rather than dropping it.
+  useEffect(() => commit, [commit])
+
+  return { removed, remove, undo }
+}
+
+function WatchRow({ entry, onRemove }: { entry: WatchlistEntry; onRemove: () => void }) {
+  const { setWatched } = useApp()
   const [expanded, setExpanded] = useState(false)
   const badge = badgeFor(entry)
   const poster = imageUrl(entry.posterPath, 'w154')
@@ -85,7 +137,7 @@ function WatchRow({ entry }: { entry: WatchlistEntry }) {
                 {expanded ? 'Hide alerts' : 'Alerts'}
               </button>
             )}
-            <button className="danger" onClick={() => untrack(entry.movieId)}>
+            <button className="danger" onClick={onRemove}>
               Remove
             </button>
           </div>
@@ -100,8 +152,12 @@ export function Watchlist() {
   const { watchlist, ready } = useApp()
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('added')
+  const { removed, remove, undo } = useUndoableRemove()
 
-  const all = useMemo(() => [...watchlist.values()], [watchlist])
+  const all = useMemo(
+    () => [...watchlist.values()].filter((e) => e.movieId !== removed?.movieId),
+    [watchlist, removed],
+  )
 
   const counts = useMemo(
     () => ({
@@ -183,12 +239,25 @@ export function Watchlist() {
                     : 'Nothing here.'}
             </div>
           ) : (
-            entries.map((e) => <WatchRow key={e.movieId} entry={e} />)
+            entries.map((e) => <WatchRow key={e.movieId} entry={e} onRemove={() => remove(e)} />)
           )}
 
           <AdSlot slot="watchlist" />
         </>
       )}
+
+      {/* Portaled: .page animates `transform`, which would pin a fixed child to
+          the page instead of the viewport. */}
+      {removed &&
+        createPortal(
+          <div className="undo-toast" role="status">
+            <span>
+              Removed <strong>{removed.title}</strong>
+            </span>
+            <button onClick={undo}>Undo</button>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
