@@ -74,6 +74,48 @@ const watchlistDoc = {
 let r = await req(alice.idToken, 'PATCH', `/users/${alice.localId}/watchlist/${MOVIE}`, watchlistDoc)
 check('user can create their own watchlist entry', r.ok, r.ok ? '' : await r.text())
 
+// Creates are validated: each entry costs the checker a TMDB fetch, and the
+// checker-owned fields must start clean.
+const withFields = (extra) => ({ fields: { ...watchlistDoc.fields, ...extra } })
+
+r = await req(alice.idToken, 'PATCH', `/users/${alice.localId}/watchlist/123`, watchlistDoc)
+check('user CANNOT create an entry whose movieId disagrees with its doc id', r.status === 403, `got HTTP ${r.status}`)
+
+r = await req(
+  alice.idToken,
+  'PATCH',
+  `/users/${alice.localId}/watchlist/999998`,
+  withFields({
+    movieId: { integerValue: '999998' },
+    notified: { mapValue: { fields: { digital: { timestampValue: '2026-01-01T00:00:00Z' }, rentBuy: { nullValue: null }, free: { nullValue: null } } } },
+  }),
+)
+check('user CANNOT create an entry with `notified` pre-set', r.status === 403, `got HTTP ${r.status}`)
+
+r = await req(
+  alice.idToken,
+  'PATCH',
+  `/users/${alice.localId}/watchlist/999998`,
+  withFields({
+    movieId: { integerValue: '999998' },
+    status: { mapValue: { fields: { kind: { stringValue: 'streaming' } } } },
+  }),
+)
+check('user CANNOT create an entry with a forged `status`', r.status === 403, `got HTTP ${r.status}`)
+
+r = await req(alice.idToken, 'PATCH', `/users/${alice.localId}`, {
+  fields: { services: { stringValue: 'not a list' } },
+})
+check('user CANNOT store a malformed `services`', r.status === 403, `got HTTP ${r.status}`)
+
+r = await req(alice.idToken, 'PATCH', `/users/${alice.localId}`, {
+  fields: {
+    services: { arrayValue: { values: [{ integerValue: '8' }] } },
+    timezone: { stringValue: 'America/Los_Angeles' },
+  },
+})
+check('user CAN save their services and timezone', r.ok, r.ok ? '' : await r.text())
+
 // 2. Own read
 r = await req(alice.idToken, 'GET', `/users/${alice.localId}/watchlist/${MOVIE}`)
 check('user can read their own watchlist entry', r.ok)

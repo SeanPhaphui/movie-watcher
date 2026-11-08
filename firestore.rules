@@ -1,28 +1,63 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function userDocKeys() {
+      return ['lastSeenAt', 'defaults', 'timezone', 'services', 'quietHours'];
+    }
+
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      // The checker reads `services` and `quietHours` for every user each run,
+      // so their shape is enforced here rather than trusted.
+      allow read, delete: if isOwner(uid);
+      // Updates check only the keys they touch, so a field left behind by an
+      // older app version never locks a user out of their own settings.
+      allow create, update: if isOwner(uid)
+        && (resource == null
+            ? request.resource.data.keys().hasOnly(userDocKeys())
+            : request.resource.data.diff(resource.data).affectedKeys().hasOnly(userDocKeys()))
+        && (!('services' in request.resource.data)
+            || (request.resource.data.services is list
+                && request.resource.data.services.size() <= 200))
+        && (!('quietHours' in request.resource.data)
+            || request.resource.data.quietHours is map)
+        && (!('timezone' in request.resource.data)
+            || (request.resource.data.timezone is string
+                && request.resource.data.timezone.size() <= 64));
 
       match /watchlist/{movieId} {
-        allow read, delete: if request.auth != null && request.auth.uid == uid;
-        allow create: if request.auth != null && request.auth.uid == uid;
+        allow read, delete: if isOwner(uid);
+        // Every entry costs the checker a TMDB fetch, so a create must be a
+        // real-looking entry for the movie its id names, with nothing already
+        // marked as sent and no badge forged in.
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(
+               ['movieId', 'title', 'posterPath', 'releaseDate', 'addedAt', 'notify', 'notified'])
+          && request.resource.data.movieId is int
+          && string(request.resource.data.movieId) == movieId
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 300
+          && request.resource.data.notified == {'digital': null, 'rentBuy': null, 'free': null};
         // The checker (Admin SDK, bypasses rules) owns `notified` and `status`;
         // clients may only change their own notification preferences.
-        allow update: if request.auth != null && request.auth.uid == uid
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['notified', 'status']);
+        allow update: if isOwner(uid)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['notified', 'status', 'movieId']);
       }
 
       match /fcmTokens/{tokenId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if isOwner(uid);
       }
 
       // Alert history: written by the checker (Admin SDK). Clients may read it
       // and mark items read, but never fabricate an update.
       match /events/{eventId} {
-        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow read, delete: if isOwner(uid);
         allow create: if false;
-        allow update: if request.auth != null && request.auth.uid == uid
+        allow update: if isOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
       }
     }
