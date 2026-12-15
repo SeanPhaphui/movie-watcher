@@ -1237,10 +1237,103 @@ img {
   text-align: center;
 }
 
+.intro-foot-link {
+  color: var(--gold);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── add-to-home-screen guide ── */
+.install-x { top: 14px; right: 14px; z-index: 1; }
+.install-lede {
+  margin: -8px 0 20px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  text-align: center;
+  text-wrap: pretty;
+}
+.install-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.install-steps li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  animation: feature-in 0.44s ease both;
+}
+.install-step-n {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #16110a;
+  background: var(--gold);
+  box-shadow: 0 0 14px var(--gold-glow);
+}
+.install-steps h3 {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.install-steps p {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--ink-dim);
+}
+/* mock of the on-screen control a step refers to */
+.install-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.86em;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.install-key svg { color: var(--gold); flex-shrink: 0; }
+.install-note {
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  background: var(--bg-elevated);
+  border-left: 3px solid var(--gold-deep);
+}
+.install-optout {
+  display: block;
+  margin: 14px auto 0;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.install-optout:hover { color: var(--ink-dim); }
+
 @media (prefers-reduced-motion: reduce) {
   .intro-backdrop,
   .intro-sheet,
-  .intro-features li { animation: none; }
+  .intro-features li,
+  .install-steps li { animation: none; }
   .bulb-rule span { animation: none; opacity: 0.85; }
 }
 

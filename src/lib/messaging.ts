@@ -1,16 +1,9 @@
 import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging'
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { app, db } from './firebase'
+import { isStandalone, onIos } from './install'
 
 export type PushStatus = 'granted' | 'denied' | 'default' | 'unsupported' | 'needs-install'
-
-const onIos = () =>
-  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-
-const isStandalone = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as unknown as { standalone?: boolean }).standalone === true
 
 export function getPushStatus(): PushStatus {
   if (!('Notification' in window) || !('serviceWorker' in navigator)) {

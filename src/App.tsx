@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-do
 import { AppProvider, useApp } from './context/AppContext'
 import { BottomNav } from './components/BottomNav'
 import { IntroSheet } from './components/IntroSheet'
+import { InstallGuide } from './components/InstallGuide'
 import { ScrollManager } from './components/ScrollManager'
 import { ConnectionBanner } from './components/ConnectionBanner'
 import { BellIcon } from './components/Icons'
@@ -50,6 +51,7 @@ export default function App() {
         </main>
         <BottomNav />
         <IntroSheet />
+        <InstallGuide />
       </BrowserRouter>
     </AppProvider>
   )

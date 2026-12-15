@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { enableNotifications, getPushStatus, type PushStatus } from '../lib/messaging'
 import { useApp } from '../context/AppContext'
 import { BellIcon } from './Icons'
+import { showInstallGuide } from './InstallGuide'
 
 const DISMISSED_KEY = 'marquee.notifyPrompt.dismissed'
 
@@ -62,6 +63,9 @@ export function NotifyPrompt({ compact = false }: { compact?: boolean }) {
             Tap <strong>Share</strong> → <strong>Add to Home Screen</strong>, then open Marquee
             from your home screen to turn on notifications.
           </p>
+          <button className="btn btn-gold btn-sm" onClick={showInstallGuide}>
+            Show me how
+          </button>
         </div>
         <button className="notify-prompt-x" onClick={dismiss} aria-label="Dismiss">
           ×

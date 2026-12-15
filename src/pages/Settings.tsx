@@ -3,6 +3,8 @@ import { enableNotifications, getPushStatus, type PushStatus } from '../lib/mess
 import { useApp } from '../context/AppContext'
 import { BellIcon } from '../components/Icons'
 import { showIntro } from '../components/IntroSheet'
+import { showInstallGuide } from '../components/InstallGuide'
+import { canPromptInstall, getInstallPlatform } from '../lib/install'
 import { ServicePicker } from '../components/ServicePicker'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -73,6 +75,14 @@ export function Settings() {
   const { uid, services } = useApp()
   const [status, setStatus] = useState<PushStatus>(getPushStatus)
   const [busy, setBusy] = useState(false)
+  const platform = getInstallPlatform()
+  // iOS gets its guide from the Notifications card above, where it's the fix for
+  // alerts. Elsewhere installing is optional, and desktop only gets the card
+  // when the browser can actually install.
+  const showInstallCard =
+    status !== 'needs-install' &&
+    platform !== 'installed' &&
+    (platform === 'android' || canPromptInstall())
 
   async function onEnable() {
     if (!uid || busy) return
@@ -116,11 +126,16 @@ export function Settings() {
           </p>
         )}
         {status === 'needs-install' && (
-          <p>
-            On iPhone and iPad, notifications only work once the app is installed: tap
-            <strong> Share</strong> → <strong>Add to Home Screen</strong>, then open Marquee from
-            your home screen and enable notifications here. Requires iOS 16.4 or later.
-          </p>
+          <>
+            <p>
+              On iPhone and iPad, notifications only work once the app is installed: tap
+              <strong> Share</strong> → <strong>Add to Home Screen</strong>, then open Marquee from
+              your home screen and enable notifications here. Requires iOS 16.4 or later.
+            </p>
+            <button className="btn btn-gold" onClick={showInstallGuide}>
+              Show me how
+            </button>
+          </>
         )}
         {status === 'unsupported' && (
           <p>This browser doesn&rsquo;t support web push notifications.</p>
@@ -143,6 +158,16 @@ export function Settings() {
         <h3>Region</h3>
         <p>Streaming availability is shown for the United States.</p>
       </div>
+
+      {showInstallCard && (
+        <div className="settings-card">
+          <h3>Add to Home Screen</h3>
+          <p>Give Marquee its own icon and full-screen window, like a regular app.</p>
+          <button className="btn btn-ghost" onClick={showInstallGuide}>
+            How to add to home screen
+          </button>
+        </div>
+      )}
 
       <div className="settings-card">
         <h3>How Marquee works</h3>
