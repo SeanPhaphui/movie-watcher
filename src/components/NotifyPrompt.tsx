@@ -81,7 +81,7 @@ export function NotifyPrompt({ compact = false }: { compact?: boolean }) {
       </span>
       <div className="notify-prompt-body">
         <h3>Want to know the moment it lands?</h3>
-        <p>Turn on alerts and we&rsquo;ll tell you when this hits streaming — even with the app closed.</p>
+        <p>Turn on alerts and we&rsquo;ll tell you when a film you track hits streaming — even with the app closed.</p>
         <button className="btn btn-gold btn-sm" onClick={enable} disabled={busy}>
           {busy ? 'Enabling…' : 'Turn on alerts'}
         </button>

@@ -52,6 +52,13 @@ export const ShareIcon = ({ size = 22 }: IconProps) => (
   </svg>
 )
 
+/** Safari's page-menu button (iOS 27+), just left of the address. */
+export const PageMenuIcon = ({ size = 22 }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 7h16M4 12h16M4 17h10" />
+  </svg>
+)
+
 /** The "Add to Home Screen" glyph from the iOS share sheet. */
 export const AddSquareIcon = ({ size = 22 }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">

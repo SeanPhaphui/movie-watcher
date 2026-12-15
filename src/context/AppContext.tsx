@@ -184,7 +184,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       track: async (movie) => {
         if (!uid) return
         // Before the write, so the explanation appears on the tap itself.
-        maybeShowInstallGuideOnTrack()
+        maybeShowInstallGuideOnTrack({ title: movie.title, posterPath: movie.poster_path ?? null })
         await setDoc(doc(db, 'users', uid, 'watchlist', String(movie.id)), {
           movieId: movie.id,
           title: movie.title,

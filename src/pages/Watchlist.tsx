@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { imageUrl } from '../lib/tmdb'
+import { isStandalone, onIos } from '../lib/install'
 import { useApp } from '../context/AppContext'
 import { NotificationToggles } from '../components/NotificationToggles'
 import { NotifyPrompt } from '../components/NotifyPrompt'
@@ -191,11 +192,29 @@ export function Watchlist() {
       <h1 className="page-title">My Movies</h1>
       {!ready && <div className="spinner" />}
 
+      {/* iOS gives the home-screen app its own storage, so someone who bookmarked
+          in the browser lands here on an empty list that looks like data loss. */}
       {ready && all.length === 0 && (
-        <div className="empty-state">
-          <div className="big">Nothing tracked yet</div>
-          Tap the bookmark on any movie and we&rsquo;ll watch for its streaming release.
-        </div>
+        onIos() && isStandalone() ? (
+          <>
+            <div className="empty-state">
+              <div className="big">Your list starts fresh here</div>
+              <p>
+                Bookmarked something in Safari or another browser? iPhone keeps that list separate
+                from this app, so add it again here.
+              </p>
+              <Link to="/search" className="btn btn-gold empty-action">
+                Find a movie
+              </Link>
+            </div>
+            <NotifyPrompt />
+          </>
+        ) : (
+          <div className="empty-state">
+            <div className="big">Nothing tracked yet</div>
+            Tap the bookmark on any movie and we&rsquo;ll watch for its streaming release.
+          </div>
+        )
       )}
 
       {all.length > 0 && (

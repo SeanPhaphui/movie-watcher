@@ -115,7 +115,7 @@ export function Settings() {
               even when the app is closed.
             </p>
             <button className="btn btn-gold" onClick={onEnable} disabled={busy}>
-              {busy ? 'Enabling…' : 'Enable notifications'}
+              {busy ? 'Enabling…' : 'Turn on alerts'}
             </button>
           </>
         )}
@@ -130,7 +130,7 @@ export function Settings() {
             <p>
               On iPhone and iPad, notifications only work once the app is installed: tap
               <strong> Share</strong> → <strong>Add to Home Screen</strong>, then open Marquee from
-              your home screen and enable notifications here. Requires iOS 16.4 or later.
+              your home screen and turn on alerts here. Requires iOS 16.4 or later.
             </p>
             <button className="btn btn-gold" onClick={showInstallGuide}>
               Show me how

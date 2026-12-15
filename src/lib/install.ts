@@ -19,6 +19,18 @@ export const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as unknown as { standalone?: boolean }).standalone === true
 
+/**
+ * Safari's major version, or 0 if it isn't Safari. Use this rather than the OS
+ * version, which Apple froze at 18 in the user agent. It matters because Share
+ * keeps moving: on the toolbar to 18, behind ••• in 26, and from 27 in the page
+ * menu beside the address.
+ */
+export const safariVersion = () =>
+  Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0)
+
+/** iPads put Safari's toolbar at the top (and usually claim to be a Mac). */
+export const onIpad = () => onIos() && !/iphone|ipod/i.test(navigator.userAgent)
+
 const IN_APP_UA = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|TikTok|musical_ly|Bytedance|Snapchat|Pinterest|LinkedInApp|GSA\//i
 const IOS_OTHER_BROWSER = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i
 
