@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BellIcon, BookmarkIcon, SearchIcon } from './Icons'
+import { showInstallGuide } from './InstallGuide'
+import { getPushStatus } from '../lib/messaging'
 
 // Versioned: bump the suffix to re-show the intro after a real feature change.
 const SEEN_KEY = 'marquee.intro.v1'
@@ -113,10 +115,20 @@ export function IntroSheet() {
         <button className="btn btn-gold" onClick={dismiss}>
           Start browsing
         </button>
-        <p className="intro-foot">
-          To get notifications on iPhone, add Marquee to your home screen first — Settings has
-          the details.
-        </p>
+        {getPushStatus() === 'needs-install' && (
+          <p className="intro-foot">
+            On iPhone, alerts only work once Marquee is on your home screen.{' '}
+            <button
+              className="intro-foot-link"
+              onClick={() => {
+                dismiss()
+                showInstallGuide()
+              }}
+            >
+              Show me how
+            </button>
+          </p>
+        )}
       </div>
     </div>
   )

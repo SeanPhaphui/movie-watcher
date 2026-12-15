@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore'
 import { auth, db, firebaseReady } from '../lib/firebase'
 import { refreshTokenIfGranted } from '../lib/messaging'
+import { maybeShowInstallGuideOnTrack } from '../components/InstallGuide'
 import type { NotifyPrefs, NotifyType, UpdateEvent, WatchlistEntry } from '../types/models'
 
 export type StoredEvent = UpdateEvent & { id: string }
@@ -182,6 +183,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       track: async (movie) => {
         if (!uid) return
+        // Before the write, so the explanation appears on the tap itself.
+        maybeShowInstallGuideOnTrack()
         await setDoc(doc(db, 'users', uid, 'watchlist', String(movie.id)), {
           movieId: movie.id,
           title: movie.title,
